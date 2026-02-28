@@ -38,9 +38,16 @@ public class MCLicense {
             String encodedPluginId = URLEncoder.encode(pluginId, StandardCharsets.UTF_8.toString()).replace("+", "%20");
             String encodedKey = URLEncoder.encode(key, StandardCharsets.UTF_8.toString()).replace("+", "%20");
 
-            URL url = new URL(String.format(Constants.API_URL, encodedPluginId, encodedKey) +
+            String baseUrl = String.format(Constants.API_URL, encodedPluginId, encodedKey) +
                     "?sessionId=" + sessionId +
-                    "&nonce=" + nonce);
+                    "&nonce=" + nonce;
+
+            String polymartUserId = MarketplaceProvider.getPolymartUserId();
+            if (polymartUserId != null) {
+                baseUrl += "&polymartUserId=" + URLEncoder.encode(polymartUserId, StandardCharsets.UTF_8.toString());
+            }
+
+            URL url = new URL(baseUrl);
 
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("GET");
@@ -78,7 +85,7 @@ public class MCLicense {
             }
 
             // Verify key and pluginId are what was sent
-            if ((!key.startsWith("sptemp_") && !responseJson.getString("key").equals(key)) || !responseJson.getString("pluginId").equals(pluginId)) {
+            if (!responseJson.getString("key").equals(key) || !responseJson.getString("pluginId").equals(pluginId)) {
                 Constants.LOGGER.info("License validation failed for " + plugin.getName() + " (Key or pluginId mismatch)");
                 return false;
             }
@@ -116,22 +123,6 @@ public class MCLicense {
             }
 
             HeartbeatManager.startHeartbeat(plugin, pluginId, key, sessionId);
-
-            // Handle temporary Spigot license
-            if (key.startsWith("sptemp_")) {
-                String returnedKey = responseJson.getString("key");
-                if (!returnedKey.equals(key)) {
-                    Files.write(licenseFile.toPath(), returnedKey.getBytes(StandardCharsets.UTF_8));
-                    Constants.LOGGER.info("Your license for " + plugin.getName() + " was validated through PayPal, and your permanent key has been set in the mclicense.txt! Keep it safe, as you will have to contact the author if you lose it.");
-                    return true;
-                }
-
-                Long deadline = Long.valueOf(responseJson.getString("message"));
-                TempLicenseManager.startPolling(plugin, pluginId, deadline, key);
-
-                Constants.LOGGER.info("License validation succeeded for " + plugin.getName() + "! Your license is temporary while we verify PayPal logs, the permanent one will soon be placed in your mclicense.txt automatically.");
-                return true;
-            }
 
             Constants.LOGGER.info("License validation succeeded for " + plugin.getName() + "!");
             return true;
@@ -188,7 +179,7 @@ public class MCLicense {
             boolean isValid = validateLicenseWithServer(plugin, pluginId, key, licenseFile);
 
             // First run, key in file not equal to key in jar
-            if (isValid && !key.equals(fileContent) && !key.startsWith("sptemp_")) {
+            if (isValid && !key.equals(fileContent)) {
                 Files.write(licenseFile.toPath(), key.getBytes(StandardCharsets.UTF_8));
             }
 

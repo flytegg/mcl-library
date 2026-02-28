@@ -1,12 +1,10 @@
 package org.mclicense.library;
 
-// Supported marketplaces: Polymart, Spigot, BuiltByBit
+// Supported marketplaces: Polymart, BuiltByBit
 public class MarketplaceProvider {
     private static String pmPlaceholder = "%%__POLYMART__%%";
     private static String pmLicense = "%%__LICENSE__%%";
-
-    private static String spResource = "%%__RESOURCE__%%";
-    private static String spUser = "%%__USER__%%";
+    private static String pmUser = "%%__USER__%%";
 
     private static String bbbLicense = "%%__BBB_LICENSE__%%";
 
@@ -15,8 +13,13 @@ public class MarketplaceProvider {
             return bbbLicense;
         } else if (pmPlaceholder.equals("1") && !pmLicense.startsWith("%%__")) {
             return "pm_" + pmLicense;
-        } else if (!spResource.startsWith("%%__") && !spUser.startsWith("%%__")) {
-            return "sptemp_" + spResource + "_" + spUser;
+        }
+        return null;
+    }
+
+    protected static String getPolymartUserId() {
+        if (pmPlaceholder.equals("1") && !pmUser.startsWith("%%__")) {
+            return pmUser;
         }
         return null;
     }
