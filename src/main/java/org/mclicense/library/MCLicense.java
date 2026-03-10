@@ -165,11 +165,14 @@ public class MCLicense {
 
             // Read the license key from the file
             String key = fileContent;
+            boolean usedHardcodedFallback = false;
             if (key.isEmpty()) {
                 // Assuming first run, use hardcoded if exists, else prompt
                 String hardcodedKey = MarketplaceProvider.getHardcodedLicense();
                 if (hardcodedKey != null) {
                     key = hardcodedKey;
+                    usedHardcodedFallback = true;
+                    Files.write(licenseFile.toPath(), key.getBytes(StandardCharsets.UTF_8));
                 } else {
                     Constants.LOGGER.info("License key is empty for " + plugin.getName() + "! Place your key in the 'mclicense.txt' file in the plugin folder and restart the server.");
                     return false;
@@ -178,8 +181,8 @@ public class MCLicense {
 
             boolean isValid = validateLicenseWithServer(plugin, pluginId, key, licenseFile);
 
-            // First run, key in file not equal to key in jar
-            if (isValid && !key.equals(fileContent)) {
+            // Keep file synchronized with validated key when key source changed
+            if (isValid && !usedHardcodedFallback && !key.equals(fileContent)) {
                 Files.write(licenseFile.toPath(), key.getBytes(StandardCharsets.UTF_8));
             }
 
