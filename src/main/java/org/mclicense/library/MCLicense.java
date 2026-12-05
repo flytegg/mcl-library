@@ -122,6 +122,12 @@ public class MCLicense {
                 return false;
             }
 
+            // A genuine signed reply can still be a refusal (not_found, expired...), so only "valid" passes
+            if (!"valid".equals(responseJson.getString("status"))) {
+                Constants.LOGGER.info("License validation failed for " + plugin.getName() + " (" + responseJson.getString("message") + ")");
+                return false;
+            }
+
             HeartbeatManager.startHeartbeat(plugin, pluginId, key, sessionId);
 
             Constants.LOGGER.info("License validation succeeded for " + plugin.getName() + "!");
