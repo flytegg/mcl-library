@@ -12,12 +12,6 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.security.KeyFactory;
-import java.security.PublicKey;
-import java.security.Signature;
-import java.security.spec.X509EncodedKeySpec;
-import java.util.Base64;
 import java.util.UUID;
 
 public class MCLicense {
@@ -102,21 +96,7 @@ public class MCLicense {
 
             String data = dataToVerify.toString();
 
-            String publicKeyPEM = Constants.PUBLIC_KEY
-                    .replace("-----BEGIN PUBLIC KEY-----\n", "")
-                    .replace("\n-----END PUBLIC KEY-----", "")
-                    .replaceAll("\n", "");
-
-            byte[] publicKeyBytes = Base64.getDecoder().decode(publicKeyPEM);
-            X509EncodedKeySpec keySpec = new X509EncodedKeySpec(publicKeyBytes);
-            KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-            PublicKey publicKey = keyFactory.generatePublic(keySpec);
-
-            Signature sig = Signature.getInstance("SHA256withRSA");
-            sig.initVerify(publicKey);
-            sig.update(data.getBytes(StandardCharsets.UTF_8));
-
-            boolean isValid = sig.verify(Base64.getDecoder().decode(signature));
+            boolean isValid = SecretClient.isSignedByUs(data, signature);
             if (!isValid) {
                 Constants.LOGGER.info("License validation failed for " + plugin.getName() + " (Signature mismatch)");
                 return false;
@@ -159,45 +139,59 @@ public class MCLicense {
      */
     public static boolean validateKey(JavaPlugin plugin, String pluginId) {
         try {
-            // Check if license file exists or create it
             File licenseFile = new File(plugin.getDataFolder(), "mclicense.txt");
-            String fileContent = "";
-            if (!licenseFile.exists()) {
-                plugin.getDataFolder().mkdirs();
-                licenseFile.createNewFile();
-            } else {
-                fileContent = new String(Files.readAllBytes(Paths.get(licenseFile.getPath())), StandardCharsets.UTF_8).trim();
-            }
-
-            // Read the license key from the file
-            String key = fileContent;
-            boolean usedHardcodedFallback = false;
-            if (key.isEmpty()) {
-                // Assuming first run, use hardcoded if exists, else prompt
-                String hardcodedKey = MarketplaceProvider.getHardcodedLicense();
-                if (hardcodedKey != null) {
-                    key = hardcodedKey;
-                    usedHardcodedFallback = true;
-                    Files.write(licenseFile.toPath(), key.getBytes(StandardCharsets.UTF_8));
-                } else {
-                    Constants.LOGGER.info("License key is empty for " + plugin.getName() + "! Place your key in the 'mclicense.txt' file in the plugin folder and restart the server.");
-                    return false;
-                }
-            }
-
-            boolean isValid = validateLicenseWithServer(plugin, pluginId, key, licenseFile);
-
-            // Keep file synchronized with validated key when key source changed
-            if (isValid && !usedHardcodedFallback && !key.equals(fileContent)) {
-                Files.write(licenseFile.toPath(), key.getBytes(StandardCharsets.UTF_8));
-            }
-
-            return isValid;
+            String key = readLicenseKey(plugin, licenseFile);
+            return key != null && validateLicenseWithServer(plugin, pluginId, key, licenseFile);
         } catch (Exception e) {
             Constants.LOGGER.info("License validation failed for " + plugin.getName() + " (System error)");
             e.printStackTrace();
             return false;
         }
+    }
+
+    /**
+     * Validates the license like {@link #validateKey(JavaPlugin, String)}, and returns the encryption key
+     * you set up for this version on your plugin's Encryption page.
+     * <p>
+     * The key is only sent when the license is valid, so code you encrypted with it can't be decrypted without one.
+     * Use this instead of validateKey, not as well as it: each counts as a server on the license.
+     *
+     * @param plugin The JavaPlugin instance requesting validation
+     * @param pluginId The unique identifier assigned to your plugin by MCLicense
+     * @param version The version the key belongs to, exactly as written on the Encryption page
+     * @return the key's raw bytes, or null if the license is not valid or the version is turned off
+     */
+    public static byte[] validateAndGetSecret(JavaPlugin plugin, String pluginId, String version) {
+        try {
+            String key = readLicenseKey(plugin, new File(plugin.getDataFolder(), "mclicense.txt"));
+            return key == null ? null : SecretClient.fetch(plugin, pluginId, key, version);
+        } catch (Exception e) {
+            Constants.LOGGER.info("License validation failed for " + plugin.getName() + " (System error)");
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    /**
+     * Reads the license key from the license file. On the first run the file is empty: the key a
+     * marketplace put in the jar is used and saved, and if there is none the user is asked for one.
+     */
+    private static String readLicenseKey(JavaPlugin plugin, File licenseFile) throws IOException {
+        if (licenseFile.exists()) {
+            String key = new String(Files.readAllBytes(licenseFile.toPath()), StandardCharsets.UTF_8).trim();
+            if (!key.isEmpty()) return key;
+        } else {
+            plugin.getDataFolder().mkdirs();
+            licenseFile.createNewFile();
+        }
+
+        String hardcodedKey = MarketplaceProvider.getHardcodedLicense();
+        if (hardcodedKey == null) {
+            Constants.LOGGER.info("License key is empty for " + plugin.getName() + "! Place your key in the 'mclicense.txt' file in the plugin folder and restart the server.");
+            return null;
+        }
+        Files.write(licenseFile.toPath(), hardcodedKey.getBytes(StandardCharsets.UTF_8));
+        return hardcodedKey;
     }
 
     /**

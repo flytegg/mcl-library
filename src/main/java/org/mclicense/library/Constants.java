@@ -9,6 +9,7 @@ class Constants {
     // API Endpoints
     static final String API_BASE_URL = "https://api.mclicense.org";
     static final String API_URL = API_BASE_URL + "/validate/%s/%s";  // For license validation (pluginId, key)
+    static final String UNLOCK_URL = API_BASE_URL + "/unlock/%s/%s";  // For encryption keys (pluginId, key)
     static final String HEARTBEAT_URL = API_BASE_URL + "/heartbeat/%s/%s";  // For heartbeat (pluginId, key)
 
     // Connection Settings
