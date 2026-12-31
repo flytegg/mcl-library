@@ -6,6 +6,11 @@ plugins {
 group = "org.mclicense"
 version = "1.6.0"
 
+// The oldest Java plugins can use it with, whichever one it's built on
+tasks.withType<JavaCompile> {
+    options.release.set(17)
+}
+
 repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
 }
